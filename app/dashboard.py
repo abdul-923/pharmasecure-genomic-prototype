@@ -19,7 +19,13 @@ from src.storage import upload_genomic_file
 from src.auth import authenticate_user
 from src.validation import validate_fastq
 from src.pseudonymization import pseudonymize_fastq
-from src.audit import log_event, verify_audit_log
+from src.audit import (
+    log_event,
+    verify_audit_log,
+    record_security_alert,
+    load_security_alerts,
+    verify_alert_log
+)
 
 # --------------------------------
 # Audit log configuration
@@ -667,32 +673,99 @@ with audit_tab:
 
             else:
 
-                st.error(
-                    "Tampering detected: "
-                    f"{integrity_result['message']}"
-                )
+                st.error(integrity_result["message"])
 
-                bad_line = integrity_result.get("line")
+                # Permanent record: stays even if the words are restored later.
+                record_security_alert(user["username"], integrity_result)
 
-                if bad_line:
+                problems = integrity_result.get("problems", [])
 
-                    tampered = read_audit_line(bad_line)
+                tampered_rows = []
 
-                    st.markdown(f"**Tampered record (line {bad_line}):**")
+                for item in problems:
 
-                    if isinstance(tampered, dict):
-                        st.dataframe(
-                            pd.DataFrame([tampered]),
-                            use_container_width=True,
-                            hide_index=True
-                        )
-                    elif tampered:
-                        st.code(tampered)
+                    record = read_audit_line(item["line"])
+
+                    row = {
+                        "line": item["line"],
+                        "problem": item["problem"]
+                    }
+
+                    if isinstance(record, dict):
+                        row.update(record)
+                    elif record:
+                        row["raw_text"] = record
+
+                    tampered_rows.append(row)
+
+                if tampered_rows:
+
+                    st.markdown("**Tampered records:**")
+
+                    st.dataframe(
+                        pd.DataFrame(tampered_rows),
+                        use_container_width=True,
+                        hide_index=True
+                    )
 
                 st.caption(
-                    f"Records verified before the problem: "
-                    f"{integrity_result['records_checked']}"
+                    f"Records checked: {integrity_result['records_checked']}"
                 )
+
+        # --------------------------------
+        # Security alerts (permanent history of detected tampering)
+        # --------------------------------
+
+        st.write("")
+
+        with st.container(border=True):
+
+            st.markdown("### Security alerts")
+
+            st.caption(
+                "Every failed integrity check is recorded permanently in a "
+                "separate log. Alerts stay even if the records are restored later."
+            )
+
+            security_alerts = load_security_alerts()
+
+            if not security_alerts:
+
+                st.success("No tampering has been detected so far.")
+
+            else:
+
+                latest_alert = security_alerts[-1]
+
+                st.warning(
+                    f"Tampering has been detected {len(security_alerts)} time(s). "
+                    f"Latest: {latest_alert['timestamp']} · "
+                    f"line(s) {latest_alert['tampered_lines']} · "
+                    f"checked by {latest_alert['username']}"
+                )
+
+                alerts_df = pd.DataFrame(list(reversed(security_alerts)))
+
+                st.dataframe(
+                    alerts_df,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                alert_log_check = verify_alert_log()
+
+                if alert_log_check["valid"]:
+                    st.caption(
+                        "Alert log integrity verified · "
+                        f"{alert_log_check['records_checked']} alert(s) checked"
+                    )
+                else:
+                    st.error(
+                        "The security alert log itself has been changed: "
+                        f"{alert_log_check['message']}"
+                    )
+
+        st.write("")
 
         # --------------------------------
         # Load Audit Events
