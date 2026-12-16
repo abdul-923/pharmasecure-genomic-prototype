@@ -44,15 +44,97 @@ def load_audit_events():
     return events
 
 
+def read_audit_line(line_number):
+    """Return one line of the audit log as a record (or raw text)."""
+
+    if not AUDIT_FILE.exists():
+        return None
+
+    with AUDIT_FILE.open("r", encoding="utf-8") as file:
+        for current, line in enumerate(file, start=1):
+            if current == line_number:
+                try:
+                    return json.loads(line)
+                except json.JSONDecodeError:
+                    return line.strip()
+
+    return None
+
+
 # --------------------------------
 # Streamlit configuration
 # --------------------------------
 
 st.set_page_config(
-    page_title="PharmaSecure Genomic Prototype ",
-    page_icon="🧬",
+    page_title="PharmaSecure Genomic Prototype",
     layout="wide"
 )
+
+# --------------------------------
+# Visual style (look only)
+# --------------------------------
+
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    html, body, [class*="css"], .stMarkdown, .stButton button,
+    .stTextInput input, .stSelectbox, .stDataFrame {
+        font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    .block-container {
+        max-width: 1200px;
+        padding-top: 2.2rem;
+        padding-bottom: 3rem;
+    }
+
+    h1 { font-size: 1.5rem !important; font-weight: 700 !important; margin-bottom: 0 !important; }
+    h2 { font-size: 1.15rem !important; font-weight: 600 !important; }
+    h3 { font-size: 1rem !important; font-weight: 600 !important; }
+
+    .ps-sub { color: #52525B; font-size: 0.9rem; margin-top: 0.15rem; }
+
+    .ps-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: #CCFBF1;
+        color: #115E59;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+
+    .ps-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid #F4F4F5;
+        font-size: 0.9rem;
+    }
+    .ps-row span:first-child { color: #52525B; }
+    .ps-row span:last-child { font-weight: 600; }
+
+    .stButton button, .stDownloadButton button {
+        border-radius: 8px;
+        font-weight: 600;
+    }
+
+    footer { visibility: hidden; }
+    </style>
+    """,
+    unsafe_allow_html=True
+)
+
+
+def result_row(label, value):
+    """One line of the result list: label on the left, value on the right."""
+    st.markdown(
+        f'<div class="ps-row"><span>{label}</span><span>{value}</span></div>',
+        unsafe_allow_html=True
+    )
 
 
 # --------------------------------
@@ -67,305 +149,248 @@ if "authenticated_user" not in st.session_state:
 # Login
 # --------------------------------
 
-st.title("🧬 PharmaSecure")
-
-st.subheader(
-    "Genomic Data Security and Precision Medicine"
-)
-
 if st.session_state.authenticated_user is None:
 
-    st.info(
-        "Please sign in to access the researcher dashboard."
-    )
+    left, middle, right = st.columns([1, 1.2, 1])
 
-    with st.form("login_form"):
+    with middle:
 
-        username = st.text_input("Username")
+        st.markdown("# PharmaSecure")
 
-        password = st.text_input(
-            "Password",
-            type="password"
+        st.markdown(
+            '<div class="ps-sub">Genomic data security and precision medicine</div>',
+            unsafe_allow_html=True
         )
 
-        login_button = st.form_submit_button("Sign In")
+        st.write("")
 
-    if login_button:
+        with st.form("login_form"):
 
-        user = authenticate_user(username, password)
+            st.markdown("### Sign in")
 
-        if user is not None:
+            username = st.text_input("Username")
 
-            log_event(
-                event="LOGIN",
-                username=user["username"],
-                status="SUCCESS"
+            password = st.text_input(
+                "Password",
+                type="password"
             )
 
-            st.session_state.authenticated_user = user
-
-            st.success("Authentication successful.")
-
-            st.rerun()
-
-        else:
-
-            log_event(
-                event="LOGIN",
-                username=username or "unknown",
-                status="FAILED"
+            login_button = st.form_submit_button(
+                "Sign in",
+                type="primary",
+                use_container_width=True
             )
 
-            st.error("Invalid username or password.")
+        if login_button:
+
+            user = authenticate_user(username, password)
+
+            if user is not None:
+
+                log_event(
+                    event="LOGIN",
+                    username=user["username"],
+                    status="SUCCESS"
+                )
+
+                st.session_state.authenticated_user = user
+
+                st.success("Authentication successful.")
+
+                st.rerun()
+
+            else:
+
+                log_event(
+                    event="LOGIN",
+                    username=username or "unknown",
+                    status="FAILED"
+                )
+
+                st.error("Invalid username or password.")
 
     st.stop()
 
 
 # --------------------------------
-# Authenticated dashboard
+# Authenticated dashboard: header
 # --------------------------------
 
 user = st.session_state.authenticated_user
 
-st.success(
-    f"Authenticated as {user['username']} "
-    f"| Role: {user['role']}"
-)
+header_left, header_right = st.columns([5, 1])
 
-if st.button("Logout"):
+with header_left:
 
-    log_event(
-        event="LOGOUT",
-        username=user["username"],
-        status="SUCCESS"
+    st.markdown("# PharmaSecure")
+
+    st.markdown(
+        f'<div class="ps-sub">Signed in as <b>{user["username"]}</b> '
+        f'· Role: {user["role"]}</div>',
+        unsafe_allow_html=True
     )
 
-    st.session_state.authenticated_user = None
+with header_right:
 
-    st.rerun()
+    st.write("")
 
+    if st.button("Sign out", use_container_width=True):
 
-
-
-# --------------------------------
-# Genomic file upload
-# --------------------------------
-
-st.divider()
-
-st.header("Genomic Sequencing File Upload")
-
-
-
-
-# --------------------------------
-# Upload authorization
-# --------------------------------
-
-if user["role"] == "researcher":
-
-    st.success("Upload permission granted.")
-
-    uploaded_file = st.file_uploader(
-        "Select a synthetic FASTQ or BAM file",
-        type=["fastq", "fq", "bam"]
-    )
-
-    if uploaded_file is not None:
-
-        st.write("Selected file:", uploaded_file.name)
-
-        st.write(
-            "File size:",
-            f"{uploaded_file.size:,} bytes"
+        log_event(
+            event="LOGOUT",
+            username=user["username"],
+            status="SUCCESS"
         )
 
-        if st.button(
-            "Validate, Protect and Upload",
-            type="primary"
-        ):
+        st.session_state.authenticated_user = None
 
-            validation_passed = False
-            pseudonymization_passed = False
+        st.rerun()
 
-            # --------------------------------
-            # Permanent pseudonymized output
-            # --------------------------------
+st.write("")
 
-            output_dir = (
-                PROJECT_ROOT
-                / "data"
-                / "pseudonymized"
+upload_tab, audit_tab = st.tabs(["Upload", "Audit log"])
+
+
+# --------------------------------
+# TAB 1: Genomic file upload
+# --------------------------------
+
+with upload_tab:
+
+    st.markdown("## Upload a genomic sequencing file")
+
+    # --------------------------------
+    # Upload authorization
+    # --------------------------------
+
+    if user["role"] == "researcher":
+
+        st.caption("Upload permission granted · synthetic data only")
+
+        uploaded_file = st.file_uploader(
+            "Select a synthetic FASTQ or BAM file",
+            type=["fastq", "fq", "bam"]
+        )
+
+        if uploaded_file is not None:
+
+            st.markdown(
+                f'<div class="ps-sub">Selected file: <b>{uploaded_file.name}</b> '
+                f'· File size: {uploaded_file.size:,} bytes</div>',
+                unsafe_allow_html=True
             )
 
-            output_dir.mkdir(
-                parents=True,
-                exist_ok=True
-            )
+            st.write("")
 
-            original_name = Path(uploaded_file.name)
+            if st.button(
+                "Validate, Protect and Upload",
+                type="primary"
+            ):
 
-            pseudonymized_filename = (
-                f"{original_name.stem}_pseudonymized.fastq"
-            )
+                validation_passed = False
+                pseudonymization_passed = False
 
-            pseudonymized_path = (
-                output_dir / pseudonymized_filename
-            )
+                # --------------------------------
+                # Permanent pseudonymized output
+                # --------------------------------
 
-            # --------------------------------
-            # Temporary original file
-            # --------------------------------
-
-            with tempfile.TemporaryDirectory() as temp_dir:
-
-                original_path = (
-                    Path(temp_dir)
-                    / Path(uploaded_file.name).name
+                output_dir = (
+                    PROJECT_ROOT
+                    / "data"
+                    / "pseudonymized"
                 )
 
-                original_path.write_bytes(
-                    uploaded_file.getvalue()
+                output_dir.mkdir(
+                    parents=True,
+                    exist_ok=True
                 )
 
-                st.subheader(
-                    "Security Processing Checklist"
+                original_name = Path(uploaded_file.name)
+
+                pseudonymized_filename = (
+                    f"{original_name.stem}_pseudonymized.fastq"
+                )
+
+                pseudonymized_path = (
+                    output_dir / pseudonymized_filename
                 )
 
                 # --------------------------------
-                # FASTQ validation
+                # Temporary original file
                 # --------------------------------
 
-                if uploaded_file.name.lower().endswith(
-                    (".fastq", ".fq")
-                ):
+                with tempfile.TemporaryDirectory() as temp_dir:
 
-                    try:
+                    original_path = (
+                        Path(temp_dir)
+                        / Path(uploaded_file.name).name
+                    )
 
-                        validation_result = validate_fastq(
-                            original_path
-                        )
+                    original_path.write_bytes(
+                        uploaded_file.getvalue()
+                    )
 
-                        st.write("FASTQ Validation")
-
-                        st.json(validation_result)
-
-                        validation_passed = (
-                            validation_result.get("valid", False)
-                        )
-
-                        if validation_passed:
-
-                            st.success(
-                                "✅ FASTQ validation completed"
-                            )
-
-                            log_event(
-                                event="FASTQ_VALIDATION",
-                                username=user["username"],
-                                status="SUCCESS",
-                                details={
-                                    "records": validation_result.get(
-                                        "records", 0
-                                    )
-                                }
-                            )
-
-                        else:
-
-                            st.error(
-                                "FASTQ validation failed. "
-                                "Upload rejected."
-                            )
-
-                            log_event(
-                                event="FASTQ_VALIDATION",
-                                username=user["username"],
-                                status="FAILED"
-                            )
-
-                    except Exception as error:
-
-                        st.error(
-                            f"FASTQ validation failed: {error}"
-                        )
-
-                        log_event(
-                            event="FASTQ_VALIDATION",
-                            username=user["username"],
-                            status="FAILED",
-                            details={
-                                "error": str(error)
-                            }
-                        )
+                    st.markdown("### Security processing")
 
                     # --------------------------------
-                    # Pseudonymization
+                    # FASTQ validation
                     # --------------------------------
 
-                    if validation_passed:
+                    if uploaded_file.name.lower().endswith(
+                        (".fastq", ".fq")
+                    ):
 
                         try:
 
-                            pseudonymization_result = (
-                                pseudonymize_fastq(
-                                    original_path,
-                                    pseudonymized_path
-                                )
+                            validation_result = validate_fastq(
+                                original_path
                             )
 
-                            pseudonymization_passed = (
-                                pseudonymization_result.get(
-                                    "success", False
-                                )
+                            validation_passed = (
+                                validation_result.get("valid", False)
                             )
 
-                            if pseudonymization_passed:
+                            if validation_passed:
 
                                 st.success(
-                                    "✅ FASTQ identifier "
-                                    "pseudonymization completed"
-                                )
-
-                                st.write(
-                                    "Records pseudonymized:",
-                                    pseudonymization_result[
-                                        "records_processed"
-                                    ]
+                                    "FASTQ validation completed"
                                 )
 
                                 log_event(
-                                    event="PSEUDONYMIZATION",
+                                    event="FASTQ_VALIDATION",
                                     username=user["username"],
                                     status="SUCCESS",
                                     details={
-                                        "records_processed":
-                                            pseudonymization_result[
-                                                "records_processed"
-                                            ]
+                                        "records": validation_result.get(
+                                            "records", 0
+                                        )
                                     }
                                 )
 
                             else:
 
                                 st.error(
-                                    "Pseudonymization failed."
+                                    "FASTQ validation failed. "
+                                    "Upload rejected."
                                 )
 
                                 log_event(
-                                    event="PSEUDONYMIZATION",
+                                    event="FASTQ_VALIDATION",
                                     username=user["username"],
                                     status="FAILED"
                                 )
 
+                            with st.expander("FASTQ validation details"):
+                                st.json(validation_result)
+
                         except Exception as error:
 
                             st.error(
-                                f"Pseudonymization failed: {error}"
+                                f"FASTQ validation failed: {error}"
                             )
 
                             log_event(
-                                event="PSEUDONYMIZATION",
+                                event="FASTQ_VALIDATION",
                                 username=user["username"],
                                 status="FAILED",
                                 details={
@@ -373,294 +398,388 @@ if user["role"] == "researcher":
                                 }
                             )
 
-                else:
+                        # --------------------------------
+                        # Pseudonymization
+                        # --------------------------------
 
-                    st.warning(
-                        "BAM upload is not supported by the "
-                        "current pseudonymization pipeline. "
-                        "Please use a FASTQ file."
-                    )
+                        if validation_passed:
 
-                    log_event(
-                        event="UNSUPPORTED_FILE_TYPE",
-                        username=user["username"],
-                        status="REJECTED",
-                        details={
-                            "file_type": "BAM"
-                        }
-                    )
+                            try:
 
-                # --------------------------------
-                # AWS secure upload
-                # --------------------------------
+                                pseudonymization_result = (
+                                    pseudonymize_fastq(
+                                        original_path,
+                                        pseudonymized_path
+                                    )
+                                )
 
-                if (
-                    validation_passed
-                    and pseudonymization_passed
-                ):
+                                pseudonymization_passed = (
+                                    pseudonymization_result.get(
+                                        "success", False
+                                    )
+                                )
 
-                    try:
+                                if pseudonymization_passed:
 
-                        with st.spinner(
-                            "Uploading pseudonymized data "
-                            "and verifying AWS security..."
-                        ):
+                                    st.success(
+                                        "FASTQ identifier pseudonymization "
+                                        "completed · Records pseudonymized: "
+                                        f"{pseudonymization_result['records_processed']}"
+                                    )
 
-                            result = upload_genomic_file(
-                                pseudonymized_path
+                                    log_event(
+                                        event="PSEUDONYMIZATION",
+                                        username=user["username"],
+                                        status="SUCCESS",
+                                        details={
+                                            "records_processed":
+                                                pseudonymization_result[
+                                                    "records_processed"
+                                                ]
+                                        }
+                                    )
+
+                                else:
+
+                                    st.error(
+                                        "Pseudonymization failed."
+                                    )
+
+                                    log_event(
+                                        event="PSEUDONYMIZATION",
+                                        username=user["username"],
+                                        status="FAILED"
+                                    )
+
+                            except Exception as error:
+
+                                st.error(
+                                    f"Pseudonymization failed: {error}"
+                                )
+
+                                log_event(
+                                    event="PSEUDONYMIZATION",
+                                    username=user["username"],
+                                    status="FAILED",
+                                    details={
+                                        "error": str(error)
+                                    }
+                                )
+
+                    else:
+
+                        st.warning(
+                            "BAM upload is not supported by the "
+                            "current pseudonymization pipeline. "
+                            "Please use a FASTQ file."
+                        )
+
+                        log_event(
+                            event="UNSUPPORTED_FILE_TYPE",
+                            username=user["username"],
+                            status="REJECTED",
+                            details={
+                                "file_type": "BAM"
+                            }
+                        )
+
+                    # --------------------------------
+                    # AWS secure upload
+                    # --------------------------------
+
+                    if (
+                        validation_passed
+                        and pseudonymization_passed
+                    ):
+
+                        try:
+
+                            with st.spinner(
+                                "Uploading pseudonymized data "
+                                "and verifying AWS security..."
+                            ):
+
+                                result = upload_genomic_file(
+                                    pseudonymized_path
+                                )
+
+                            st.success(
+                                "Pseudonymized file uploaded "
+                                "and AWS verification completed."
                             )
 
-                        st.success(
-                            "Pseudonymized file uploaded "
-                            "and AWS verification completed."
-                        )
+                            log_event(
+                                event="AWS_UPLOAD",
+                                username=user["username"],
+                                status="SUCCESS",
+                                details={
+                                    "bucket": result.get("bucket"),
+                                    "object_key": result.get("object_key"),
+                                    "integrity_status": result.get(
+                                        "integrity_status"
+                                    ),
+                                    "encryption": result.get(
+                                        "encryption"
+                                    ),
+                                    "object_lock": result.get(
+                                        "object_lock"
+                                    )
+                                }
+                            )
 
-                        log_event(
-                            event="AWS_UPLOAD",
-                            username=user["username"],
-                            status="SUCCESS",
-                            details={
-                                "bucket": result.get("bucket"),
-                                "object_key": result.get("object_key"),
-                                "integrity_status": result.get(
-                                    "integrity_status"
-                                ),
-                                "encryption": result.get(
-                                    "encryption"
-                                ),
-                                "object_lock": result.get(
-                                    "object_lock"
-                                )
-                            }
-                        )
+                            # --------------------------------
+                            # Result summary
+                            # --------------------------------
 
-                        st.subheader(
-                            "AWS Security Verification"
-                        )
+                            with st.container(border=True):
 
-                        st.json(result)
+                                title_col, badge_col = st.columns([3, 1])
 
-                        st.subheader(
-                            "Security Verification Checklist"
-                        )
+                                with title_col:
+                                    st.markdown("### Security verification checklist")
 
-                        st.write(
-                            "✅ Researcher authentication"
-                        )
+                                with badge_col:
+                                    st.markdown(
+                                        '<div style="text-align:right">'
+                                        '<span class="ps-badge">All checks passed</span></div>',
+                                        unsafe_allow_html=True
+                                    )
 
-                        st.write(
-                            "✅ Role-based upload authorization"
-                        )
+                                col_a, col_b = st.columns(2, gap="large")
 
-                        st.write(
-                            "✅ FASTQ validation"
-                        )
+                                with col_a:
+                                    result_row("Researcher authentication", "Passed")
+                                    result_row("Role-based upload authorization", "Passed")
+                                    result_row("FASTQ validation", "Passed")
+                                    result_row("FASTQ identifier pseudonymization", "Passed")
 
-                        st.write(
-                            "✅ FASTQ identifier pseudonymization"
-                        )
+                                with col_b:
+                                    result_row("AWS S3 upload", "Passed")
+                                    result_row(
+                                        "KMS metadata verification",
+                                        result.get("encryption", "Not reported")
+                                    )
+                                    result_row(
+                                        "Object Lock verification",
+                                        result.get("object_lock", "Not reported")
+                                    )
+                                    result_row(
+                                        "SHA-256 verification",
+                                        result.get("hashes_match", "Not reported")
+                                    )
 
-                        st.write(
-                            "✅ AWS S3 upload"
-                        )
+                            st.markdown("### AWS security verification")
 
-                        st.write(
-                            "KMS metadata verification:",
-                            result.get("encryption", "Not reported")
-                        )
+                            st.json(result)
 
-                        st.write(
-                            "Object Lock verification:",
-                            result.get("object_lock", "Not reported")
-                        )
+                        except Exception as error:
 
-                        st.write(
-                            "SHA-256 verification:",
-                            result.get("hashes_match", "Not reported")
-                        )
+                            st.error(
+                                f"Upload or verification failed: {error}"
+                            )
 
-                    except Exception as error:
+                            log_event(
+                                event="AWS_UPLOAD",
+                                username=user["username"],
+                                status="FAILED",
+                                details={
+                                    "error": str(error)
+                                }
+                            )
+
+                    elif not validation_passed:
 
                         st.error(
-                            f"Upload or verification failed: {error}"
+                            "Upload cancelled because FASTQ "
+                            "validation failed."
                         )
 
-                        log_event(
-                            event="AWS_UPLOAD",
-                            username=user["username"],
-                            status="FAILED",
-                            details={
-                                "error": str(error)
-                            }
+                    elif not pseudonymization_passed:
+
+                        st.error(
+                            "Upload cancelled because "
+                            "pseudonymization failed."
                         )
 
-                elif not validation_passed:
+    elif user["role"] != "admin":
 
-                    st.error(
-                        "Upload cancelled because FASTQ "
-                        "validation failed."
-                    )
-
-                elif not pseudonymization_passed:
-
-                    st.error(
-                        "Upload cancelled because "
-                        "pseudonymization failed."
-                    )
-
-
-elif user["role"] != "admin":
-
-    log_event(
-        event="UNAUTHORIZED_UPLOAD_ATTEMPT",
-        username=user["username"],
-        status="DENIED",
-        details={
-            "role": user["role"]
-        }
-    )
-
-    st.error(
-        "Access denied. Your account does not "
-        "have permission to upload genomic data."
-    )
-
-
-# --------------------------------
-# Audit Log Viewer
-# --------------------------------
-
-if user["role"] in ["admin", "researcher"]:
-
-    st.divider()
-
-    st.header("🔐 Audit Log Viewer")
-
-    st.caption(
-        "Review security events recorded by PharmaSecure."
-    )
-
-    # --------------------------------
-    # Audit Log Integrity Verification
-    # --------------------------------
-
-    st.subheader("Audit Log Integrity")
-
-    if st.button("Verify Audit Log Integrity"):
-
-        integrity_result = verify_audit_log()
-
-        if integrity_result["valid"]:
-
-            st.success(
-                integrity_result["message"]
-            )
-
-        else:
-
-            st.error(
-                integrity_result["message"]
-            )
-
-        st.write(
-            "Records checked:",
-            integrity_result["records_checked"]
+        log_event(
+            event="UNAUTHORIZED_UPLOAD_ATTEMPT",
+            username=user["username"],
+            status="DENIED",
+            details={
+                "role": user["role"]
+            }
         )
 
-    # --------------------------------
-    # Refresh Audit Logs
-    # --------------------------------
-
-    if st.button("Refresh Audit Logs"):
-
-        st.rerun()
-
-    # --------------------------------
-    # Load Audit Events
-    # --------------------------------
-
-    audit_events = load_audit_events()
-
-    if not audit_events:
-
-        st.info("No audit events have been recorded yet.")
+        st.error(
+            "Access denied. Your account does not "
+            "have permission to upload genomic data."
+        )
 
     else:
 
-        # Newest events first
-        audit_events.reverse()
+        st.info("Administrators can review the audit log but do not upload genomic data.")
 
-        audit_df = pd.DataFrame(audit_events)
 
-        # --------------------------------
-        # Event filter
-        # --------------------------------
+# --------------------------------
+# TAB 2: Audit Log Viewer
+# --------------------------------
 
-        event_types = sorted(
-            audit_df["event"].dropna().unique().tolist()
-        )
+with audit_tab:
 
-        selected_event = st.selectbox(
-            "Filter by event",
-            ["All Events"] + event_types
-        )
+    if user["role"] in ["admin", "researcher"]:
 
-        # --------------------------------
-        # Status filter
-        # --------------------------------
+        title_col, verify_col, refresh_col = st.columns([4, 1.6, 1.2])
 
-        statuses = sorted(
-            audit_df["status"].dropna().unique().tolist()
-        )
+        with title_col:
+            st.markdown("## Audit log")
+            st.caption("Review security events recorded by PharmaSecure.")
 
-        selected_status = st.selectbox(
-            "Filter by status",
-            ["All Statuses"] + statuses
-        )
+        with verify_col:
+            st.write("")
+            verify_clicked = st.button(
+                "Verify Audit Log Integrity",
+                type="primary",
+                use_container_width=True
+            )
 
-        filtered_df = audit_df.copy()
-
-        if selected_event != "All Events":
-
-            filtered_df = filtered_df[
-                filtered_df["event"] == selected_event
-            ]
-
-        if selected_status != "All Statuses":
-
-            filtered_df = filtered_df[
-                filtered_df["status"] == selected_status
-            ]
+        with refresh_col:
+            st.write("")
+            if st.button("Refresh Audit Logs", use_container_width=True):
+                st.rerun()
 
         # --------------------------------
-        # Display audit events
+        # Audit Log Integrity Verification
         # --------------------------------
 
-        st.write(
-            f"Audit events displayed: {len(filtered_df)}"
-        )
+        if verify_clicked:
 
-        st.dataframe(
-            filtered_df,
-            use_container_width=True,
-            hide_index=True
-        )
+            integrity_result = verify_audit_log()
+
+            if integrity_result["valid"]:
+
+                st.success(
+                    "Real audit log is intact: "
+                    f"{integrity_result['message']} "
+                    f"Records checked: {integrity_result['records_checked']}"
+                )
+
+            else:
+
+                st.error(
+                    "Tampering detected: "
+                    f"{integrity_result['message']}"
+                )
+
+                bad_line = integrity_result.get("line")
+
+                if bad_line:
+
+                    tampered = read_audit_line(bad_line)
+
+                    st.markdown(f"**Tampered record (line {bad_line}):**")
+
+                    if isinstance(tampered, dict):
+                        st.dataframe(
+                            pd.DataFrame([tampered]),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+                    elif tampered:
+                        st.code(tampered)
+
+                st.caption(
+                    f"Records verified before the problem: "
+                    f"{integrity_result['records_checked']}"
+                )
 
         # --------------------------------
-        # Download audit logs
+        # Load Audit Events
         # --------------------------------
 
-        audit_json = json.dumps(
-            filtered_df.to_dict(orient="records"),
-            indent=2
-        )
+        audit_events = load_audit_events()
 
-        st.download_button(
-            label="Download displayed audit logs",
-            data=audit_json,
-            file_name="pharmasecure_audit_logs.json",
-            mime="application/json"
-        )
+        if not audit_events:
+
+            st.info("No audit events have been recorded yet.")
+
+        else:
+
+            # Newest events first
+            audit_events.reverse()
+
+            audit_df = pd.DataFrame(audit_events)
+
+            # --------------------------------
+            # Filters
+            # --------------------------------
+
+            event_types = sorted(
+                audit_df["event"].dropna().unique().tolist()
+            )
+
+            statuses = sorted(
+                audit_df["status"].dropna().unique().tolist()
+            )
+
+            filter_event_col, filter_status_col = st.columns(2)
+
+            with filter_event_col:
+                selected_event = st.selectbox(
+                    "Filter by event",
+                    ["All Events"] + event_types
+                )
+
+            with filter_status_col:
+                selected_status = st.selectbox(
+                    "Filter by status",
+                    ["All Statuses"] + statuses
+                )
+
+            filtered_df = audit_df.copy()
+
+            if selected_event != "All Events":
+
+                filtered_df = filtered_df[
+                    filtered_df["event"] == selected_event
+                ]
+
+            if selected_status != "All Statuses":
+
+                filtered_df = filtered_df[
+                    filtered_df["status"] == selected_status
+                ]
+
+            # --------------------------------
+            # Display audit events (all columns, full hashes)
+            # --------------------------------
+
+            st.caption(
+                f"Audit events displayed: {len(filtered_df)}"
+            )
+
+            st.dataframe(
+                filtered_df,
+                use_container_width=True,
+                hide_index=True
+            )
+
+            # --------------------------------
+            # Download audit logs
+            # --------------------------------
+
+            audit_json = json.dumps(
+                filtered_df.to_dict(orient="records"),
+                indent=2
+            )
+
+            st.download_button(
+                label="Download displayed audit logs",
+                data=audit_json,
+                file_name="pharmasecure_audit_logs.json",
+                mime="application/json"
+            )
 
 
 # --------------------------------

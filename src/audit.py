@@ -87,7 +87,8 @@ def verify_audit_log():
                 return {
                     "valid": False,
                     "message": f"Invalid JSON at line {line_number}.",
-                    "records_checked": records_checked
+                    "records_checked": records_checked,
+                    "line": line_number
                 }
 
             if "record_hash" not in record or "previous_hash" not in record:
@@ -97,14 +98,16 @@ def verify_audit_log():
                         f"Record at line {line_number} "
                         "does not contain hash-chain fields."
                     ),
-                    "records_checked": records_checked
+                    "records_checked": records_checked,
+                    "line": line_number
                 }
 
             if record["previous_hash"] != expected_previous_hash:
                 return {
                     "valid": False,
                     "message": f"Hash-chain mismatch at line {line_number}.",
-                    "records_checked": records_checked
+                    "records_checked": records_checked,
+                    "line": line_number
                 }
 
             calculated_hash = calculate_hash(record)
@@ -113,7 +116,8 @@ def verify_audit_log():
                 return {
                     "valid": False,
                     "message": f"Record tampering detected at line {line_number}.",
-                    "records_checked": records_checked
+                    "records_checked": records_checked,
+                    "line": line_number
                 }
 
             expected_previous_hash = record["record_hash"]
@@ -124,4 +128,5 @@ def verify_audit_log():
         "message": "Audit log integrity verified.",
         "records_checked": records_checked
     }
+
 
