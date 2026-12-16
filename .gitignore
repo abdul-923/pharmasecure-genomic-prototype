@@ -1,3 +1,19 @@
-
-
+# Secrets (never upload)
 .streamlit/secrets.toml
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Editor backup and temporary files
+*.save
+*_backup.py
+*.swp
+
+# Runtime security alerts (created when tampering is detected)
+logs/security_alerts.log
+logs/*_backup.log
+
+# Virtual environments
+venv/
+.venv/

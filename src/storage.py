@@ -2,6 +2,7 @@
 import hashlib
 import boto3
 import tempfile
+import streamlit as st
 
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -19,14 +20,15 @@ def calculate_sha256(file_path):
     return sha256.hexdigest()
 
 
-AWS_REGION = "us-east-1"
+# AWS settings are read from .streamlit/secrets.toml (section [aws]).
+# They are not written in the code, so they are not published on GitHub.
+AWS_SETTINGS = st.secrets["aws"]
 
-BUCKET_NAME = "pharmasecure-genomic-poc-599117007421"
+AWS_REGION = AWS_SETTINGS["region"]
 
-KMS_KEY_ARN = (
-    "arn:aws:kms:us-east-1:599117007421:"
-    "key/f2581c5f-5937-4887-918b-640bb7c9986e"
-)
+BUCKET_NAME = AWS_SETTINGS["bucket_name"]
+
+KMS_KEY_ARN = AWS_SETTINGS["kms_key_arn"]
 
 
 def upload_genomic_file(file_path):
@@ -122,4 +124,5 @@ def upload_genomic_file(file_path):
 if __name__ == "__main__":
     result = upload_genomic_file("data/synthetic_sample.fastq")
     print(result)
+
 

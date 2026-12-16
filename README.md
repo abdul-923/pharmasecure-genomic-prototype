@@ -1,185 +1,158 @@
+# PharmaSecure — Genomic Data Protection Prototype
 
-# PharmaSecure Genomic Prototype
+PharmaSecure is a working prototype that shows how sensitive genomic sequencing data can be **validated, pseudonymised, encrypted, stored immutably and audited** before it is used for precision medicine research.
 
-## Overview
+It implements the genomic data protection and audit integrity part of a larger security platform for pharmaceutical R&D, designed for the **EduQual Level 6 Diploma in Artificial Intelligence Operations** (Al Nafi International College, Topic 148).
 
-PharmaSecure is a Python-based prototype designed to demonstrate secure handling of genomic sequencing data for precision medicine research.
+> Synthetic data only. Educational proof of concept, not a certified clinical system.
 
-The system provides researcher authentication, FASTQ file validation, pseudonymization, encrypted AWS S3 storage and tamper-evident audit logging. It uses AWS KMS for data encryption and SHA-256 hashing to verify file integrity.
+---
 
-The project demonstrates how sensitive genomic research data can be processed and stored with basic security and access controls.
+## Why it matters
 
-## Key Features
+A genome cannot be changed like a password. Once it leaks, the damage is permanent and also affects the patient's relatives. Pharmaceutical research also has to prove to regulators that its records were never secretly altered. This prototype addresses both problems: **protect the data** and **prove the evidence is genuine**.
 
-- Researcher Authentication: Secure login using Argon2 password hashing.
-- Role-Based Access: Controls genomic file upload permissions based on user roles.
-- FASTQ Validation: Checks sequencing file structure and DNA sequence data.
-- Data Pseudonymisation: Replaces original FASTQ read identifiers with generated pseudonymous identifiers.
-- AWS S3 Storage: Stores processed genomic files in Amazon S3.
-- KMS Encryption: Uses AWS Key Management Service for server-side encryption.
-- S3 Object Lock: Applies Governance-mode retention to uploaded objects.
-- SHA-256 Integrity Verification: Compares file hashes before and after upload.
-- Tamper-Evident Audit Logging: Uses a SHA-256 hash chain to detect changes in audit records.
-- Audit Log Viewer: Allows users to review security events and verify audit log integrity.
+---
 
-## Architecture and Workflow
+## How it works
 
-The prototype follows a simple genomic data protection workflow.
+```mermaid
+flowchart LR
+    A[Researcher login<br/>Argon2 + role check] --> B[FASTQ validation]
+    B --> C[Pseudonymisation]
+    C --> D[Upload to Amazon S3<br/>SSE-KMS + Object Lock]
+    D --> E[Verify with AWS<br/>encryption, key, lock]
+    E --> F[SHA-256 integrity check]
+    A -.-> L[(Hash-chained<br/>audit log)]
+    B -.-> L
+    C -.-> L
+    D -.-> L
+    L --> V{Integrity check}
+    V -- tampering found --> AL[(Permanent<br/>security alert log)]
+```
 
-1. Researcher signs in through the Streamlit application.
-2. The system checks the user's credentials and role.
-3. The researcher uploads a FASTQ sequencing file.
-4. The system validates the FASTQ file structure and DNA sequence.
-5. Original read identifiers are replaced with generated pseudonyms.
-6. The processed file is uploaded to Amazon S3.
-7. AWS SSE-KMS encryption and S3 Object Lock settings are applied.
-8. The uploaded file is downloaded temporarily and checked using SHA-256 hashing.
-9. Security activities are recorded in a tamper-evident audit log.
+Every step is written to a tamper-evident audit log. A failed integrity check is recorded permanently in a separate alert log, so the evidence of tampering remains even if the attacker later restores the original records.
 
-## Technologies Used
+---
 
-### Programming and Application
+## Security controls implemented
 
-- Python
-- Streamlit
-- Pandas
-- Argon2
+| Control | How it is implemented |
+|---|---|
+| Authentication | Login with **Argon2** password hashing |
+| Role-based access | Only the `researcher` role can upload; denied attempts are logged |
+| Input validation | FASTQ structure, DNA characters and sequence/quality length checked |
+| Pseudonymisation | Read identifiers replaced before data leaves the local system |
+| Encryption in transit | HTTPS/TLS to AWS |
+| Encryption at rest | Amazon S3 **SSE-KMS** with a customer-managed key |
+| Immutable storage | **S3 Object Lock** on every uploaded object |
+| Verified controls | Code asks AWS to confirm encryption, KMS key, lock mode and retention |
+| File integrity | **SHA-256** hash before upload compared with the stored object |
+| Tamper-evident audit trail | Each record contains the hash of the previous record |
+| Full verification | Every tampered record is reported: changed, added, deleted or moved |
+| Permanent security alerts | Failed checks stored in a separate hash-chained alert log |
+| Secrets management | Accounts and AWS settings kept in a Git-excluded secrets file |
 
-### AWS Cloud Services
+---
 
-- Amazon S3
-- AWS Key Management Service (KMS)
-- AWS SDK for Python (Boto3)
+## Regulatory alignment
 
-### Security and Data Protection
+The prototype demonstrates technical controls that these frameworks require. It is not a certified or validated system.
 
-- Argon2 Password Hashing
-- SHA-256
-- FASTQ Validation
-- Data Pseudonymisation
-- Server-Side Encryption with KMS
-- S3 Object Lock
-- Hash-Chain Audit Logging
+| Framework | Requirement | Supported by |
+|---|---|---|
+| **FDA 21 CFR Part 11** | Secure access, audit trails, records protected from undetected change | Authentication, role-based access, hash-chained audit log, Object Lock |
+| **GxP / ALCOA+** | Data that is attributable, original, accurate and enduring | User and timestamp on every event, integrity checks, immutable storage |
+| **UK/EU GDPR** (genetic data, Art. 9) | Pseudonymisation and encryption as safeguards | Pseudonymisation, SSE-KMS, TLS |
+| **HIPAA Security Rule** | Access control, audit controls, integrity, transmission security | Login and roles, audit log, SHA-256, TLS |
 
-## Security Implementation
+---
 
-### Authentication
+## Demonstration
 
-The application uses Argon2 to verify researcher passwords against stored password hashes. Credentials are loaded from Streamlit secrets rather than being written directly into the application source code.
+1. Sign in as a researcher.
+2. **Upload** tab: select `data/sample_data_2.fastq` and click *Validate, Protect and Upload*. Each security step and the verification checklist are shown.
+3. **Audit log** tab: click *Verify Audit Log Integrity* → the log is intact.
+4. Edit any record in `logs/audit.log` (for example `SUCCESS` → `FAILED`) and verify again → every tampered line is reported.
+5. Restore the original text and verify again → the log is intact, **but the security alert remains**.
 
-### FASTQ Validation
+---
 
-The validation module checks:
+## Quick start
 
-- FASTQ read identifiers
-- DNA sequence characters
-- FASTQ separator lines
-- Sequence and quality length matching
-- Incomplete or empty records
+```bash
+git clone https://github.com/abdul-923/pharmasecure-genomic-prototype.git
+cd pharmasecure-genomic-prototype
+pip install -r requirements.txt
+```
 
-### Pseudonymization
+Create `.streamlit/secrets.toml` (never commit it):
 
-The pseudonymization module replaces original FASTQ read identifiers with randomly generated identifiers.
+```toml
+[users.researcher1]
+username = "researcher"
+password_hash = "<Argon2 hash>"
+role = "researcher"
 
-The DNA sequence itself is retained.
+[aws]
+region = "<AWS region>"
+bucket_name = "<S3 bucket with Object Lock enabled>"
+kms_key_arn = "<KMS key ARN>"
+```
 
-### AWS Data Protection
+AWS access comes from an AWS credentials profile or IAM role with permission to write and read objects in the bucket and use the KMS key. Then run:
 
-Processed genomic files are uploaded to Amazon S3 using:
+```bash
+streamlit run app/dashboard.py
+```
 
-- SSE-KMS encryption
-- AWS KMS key configuration
-- S3 Object Lock in Governance mode
-- One-day retention configuration in the prototype
+---
 
-### File Integrity
+## Project structure
 
-SHA-256 hashes are calculated before and after uploading. The hashes are compared to verify that the downloaded file matches the uploaded file.
+```
+app/dashboard.py          Streamlit dashboard (Upload and Audit log tabs)
+src/auth.py               Authentication
+src/validation.py         FASTQ validation
+src/pseudonymization.py   Pseudonymisation
+src/storage.py            S3 upload, KMS, Object Lock, integrity check
+src/audit.py              Audit log, verification, security alerts
+data/                     Synthetic FASTQ samples
+logs/audit.log            Hash-chained audit log
+.streamlit/config.toml    Dashboard theme
+```
 
-### Audit Logging
+---
 
-Security events are recorded using a SHA-256 hash-chain mechanism. Each record contains the hash of the previous record. The verification function checks the chain for modifications.
+## Scope
 
-## Installation and Setup
+| Implemented | Simulated | Design only (in the platform architecture) |
+|---|---|---|
+| Genomic upload pipeline, pseudonymisation, SSE-KMS, Object Lock, SHA-256 integrity, Argon2 login, role-based access, audit verification, security alerts | Blockchain audit trail (as a SHA-256 hash chain) | Federated learning (PySyft / TensorFlow Federated), GATK and Bioconductor, REDCap / OpenClinica, Hyperledger Fabric, MLOps governance, vaccine cold-chain monitoring, automated regulatory reporting |
 
-### 1. Clone the Repository
+---
 
-    git clone https://github.com/abdul-923/pharmasecure-genomic-prototype.git
+## Limitations and production path
 
-    cd pharmasecure-genomic-prototype
+| Limitation in the prototype | Production approach |
+|---|---|
+| Pseudonymisation is not anonymisation: DNA can still identify a person | Federated learning so raw genomes stay at each site; strict data access policy |
+| Object Lock in Governance mode, one-day retention | Compliance mode with the GxP retention period |
+| Runs in `us-east-1` in a lab account | `eu-west-2` (London) for UK/EU data residency |
+| A hash chain cannot detect deletion of the last records or a fully recalculated chain | Anchor the latest hash in S3 Object Lock or a Hyperledger Fabric ledger |
+| Logs stored locally | Central protected logging (CloudWatch, SIEM) and append-only files |
+| Accounts in a secrets file | Identity provider with MFA; AWS Secrets Manager |
 
-### 2. Install Dependencies
+---
 
-Install the Python packages required by the application:
+## Use of AI tools
 
-    pip install streamlit boto3 argon2-cffi pandas
+AI assistants were used for code suggestions, troubleshooting and documentation drafts. The architecture, scope, security decisions, testing and verification were carried out by the author, and all code was reviewed and tested before use.
 
-### 3. Configure Streamlit Secrets
+---
 
-Create a local Streamlit secrets file at:
+## Author
 
-    .streamlit/secrets.toml
+**Abdullah Shakeel** — EduQual Level 6 Diploma in Artificial Intelligence Operations, Al Nafi International College.
 
-Configure researcher accounts with usernames, Argon2 password hashes and roles.
-
-Do not commit this file or expose credentials in the public repository.
-
-### 4. Configure AWS Access
-
-Configure AWS credentials using an approved method such as an IAM role or AWS credentials profile.
-
-The AWS identity needs the required permissions for the configured S3 bucket and KMS key.
-
-### 5. Run the Application
-
-    streamlit run app/dashboard.py
-
-## Testing and Verification
-
-The prototype includes audit logging verification through:
-
-    python test_audit.py
-
-The application also provides an audit integrity verification option through its dashboard.
-
-The AWS upload workflow checks:
-
-- Encryption algorithm
-- KMS key identifier
-- Object Lock retention
-- Object Lock mode
-- SHA-256 file integrity
-
-## Current Scope and Limitations
-
-PharmaSecure is an educational proof of concept focused on genomic data protection.
-
-The current implementation demonstrates authentication, FASTQ validation, pseudonymization, AWS storage security, file integrity verification and audit logging.
-
-The following capabilities belong to the wider proposed architecture and are not implemented in this prototype:
-
-- Federated learning using PySyft or TensorFlow Federated
-- Genomic analysis using GATK and Bioconductor
-- Clinical trial security using REDCap or OpenClinica
-- Hyperledger Fabric blockchain integration
-- AI-driven drug discovery and model governance
-- Vaccine manufacturing and cold-chain monitoring
-- Automated pharmaceutical regulatory compliance
-
-The prototype uses synthetic research data and is not intended for real patient information or production pharmaceutical environments.
-
-## Future Improvements
-
-- Implement federated genomic learning.
-- Add advanced genomic analysis workflows.
-- Integrate privacy-preserving analytics.
-- Introduce centralized cloud audit storage.
-- Strengthen access control and security monitoring.
-- Add automated security testing and deployment pipelines.
-- Expand regulatory compliance monitoring.
-
-## Disclaimer
-
-This project is developed for educational and demonstration purposes as part of an EduQual Level 6 Diploma in Artificial Intelligence Operations.
-
-It uses synthetic genomic data and is not a certified clinical or pharmaceutical system.
+*Developed for educational and demonstration purposes using synthetic genomic data only.*
