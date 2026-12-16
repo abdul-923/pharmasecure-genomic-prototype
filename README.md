@@ -147,7 +147,7 @@ logs/audit.log            Hash-chained audit log
 
 ## Use of AI tools
 
-AI assistants were used for code suggestions, troubleshooting and documentation drafts. The architecture, scope, security decisions, testing and verification were carried out by the author, and all code was reviewed and tested before use.
+AI assistants were used for code suggestions, troubleshooting and documentation drafts. The architecture, scope, security decisions, testing and verification were carried out by myself, and all code was reviewed and tested before use.
 
 ---
 
